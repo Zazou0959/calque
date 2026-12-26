@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Calque caméra</title>
+<meta name="claude:search" content="Outil de dessin qui affiche une image en transparence par-dessus la caméra du téléphone, pour la recopier sur papier. On garde plusieurs images, on cale les quatre coins sur une feuille A4 entière ou sur un quart de feuille, on règle l'opacité et on verrouille. Aussi appelé camera lucida ou calque. Écran sombre, commandes en bas.">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Calque"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#1b1416">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:dark;--bg:#1b1416;--ink:#fff6f0;--soft:#d9c3bd;--key:#ff8f7a;--panel:#2b2023;--line:#59454a}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Avenir Next","Nunito",system-ui,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%}
+#app{height:100vh;height:100dvh;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+button,.btn,select{font:inherit;font-weight:600;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:46px;padding:6px 10px;cursor:pointer}
+button,.btn{display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.15}
+button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[aria-pressed=true],.main{background:var(--key);border-color:var(--key);color:#2a100b}
+button:disabled{opacity:.45}
+#stage{position:relative;flex:1;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#000}
+#stage.table{background:#fff}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#pic{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;max-width:none}
+#guide{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#guide polygon{fill:none;stroke:var(--key);stroke-width:2}#guide circle{fill:none;stroke:#fff;stroke-width:2.5}#guide .c{fill:var(--key);stroke:none}
+#tip{position:absolute;left:12px;right:12px;top:10px;background:#1b1416e8;border-radius:12px;padding:9px 12px;font-size:15px;pointer-events:none}
+#more{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:18px 18px 0 0;padding:14px 12px;touch-action:auto}
+.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#more .row{grid-template-columns:repeat(3,minmax(0,1fr))}
+#bar{padding:8px 12px calc(10px + env(safe-area-inset-bottom));display:grid;gap:6px}
+#bar button,#more button{font-size:14px;padding:4px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center}
+select{width:100%;font-size:16px}
+.op{display:grid;grid-template-columns:minmax(0,1fr) 3.2em;gap:4px;align-items:center;font-size:14px}
+input[type=range]{width:100%;height:44px;accent-color:var(--key);margin:0}output{text-align:right;white-space:nowrap}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+#home{flex:1;overflow:auto;padding:22px 18px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;-webkit-overflow-scrolling:touch}
+h1{font-size:32px;line-height:1.05;margin:0}h2{font-size:20px;line-height:1.2;margin:10px 0 0}p{margin:0;color:var(--soft);max-width:36em}
+#err{color:var(--ink);background:#5a2620;border-radius:12px;padding:12px 14px}
+#lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:12px}
+#lib div{display:grid;gap:6px}
+#lib .t{padding:0;aspect-ratio:3/4;overflow:hidden;background:#fff;border:3px solid transparent}
+#lib .t[aria-pressed=true]{border-color:var(--key)}#lib img{width:100%;height:100%;object-fit:contain;display:block}
+#lib .d{min-height:44px;font-size:14px;background:none;border:0;color:var(--soft)}
+#lib .add{aspect-ratio:3/4;border-style:dashed;align-self:start}
+ol{margin:0;padding-left:1.3em;color:var(--soft);display:grid;gap:7px;max-width:36em}b{color:var(--ink)}
+#start{display:grid;gap:10px;position:sticky;top:-22px;background:var(--bg);padding:6px 0;z-index:2}
+</style></head><body>
+<div id="app">
+<main id="home">
+ <h1>Recopie tes images sur papier</h1>
+ <p id="err" role="alert" hidden></p>
+ <div id="start"><button id="cam" class="main">Ouvrir la caméra</button></div>
+ <h2>Mes images</h2>
+ <div id="lib"><label class="btn add"><span>Ajouter des images</span><input id="file" type="file" accept="image/*" multiple></label></div>
+ <p id="note">Elles restent dans ton téléphone.</p>
+ <h2>Remplir une feuille A4</h2>
+ <ol>
+  <li>Pose le téléphone sur un verre d'environ <b>12 à 15 cm</b>, la caméra dépassant au-dessus du milieu de la feuille.</li>
+  <li>Choisis <b>A4 entière</b>, puis <b>Caler</b> : amène chaque coin du cadre sur un coin de ta feuille.</li>
+  <li>Appuie sur <b>Verrouiller</b> et dessine en regardant l'écran.</li>
+  <li>Tu ne vois pas toute la feuille ? Plie-la en 4, choisis un <b>quart</b> et cale-le sur les plis. Fais les quatre l'un après l'autre.</li>
+  <li>Le verre cache un endroit ? Tourne la feuille, appuie sur <b>Tourner</b> dans Réglages et cale à nouveau.</li>
+ </ol>
+ <h2>Sans caméra</h2>
+ <button id="table">Table lumineuse</button>
+ <p>Pose une feuille fine sur l'écran, luminosité au maximum, et décalque.</p>
+</main>
+<div id="stage" hidden>
+ <video id="vid" playsinline muted autoplay></video>
+ <canvas id="pic" hidden></canvas>
+ <svg id="guide" hidden aria-hidden="true"></svg>
+ <div id="tip" role="status" hidden></div>
+ <div id="more" hidden><div class="row">
+  <button id="fill" aria-pressed="true">Remplir</button>
+  <button id="ink" aria-pressed="true">Traits seuls</button>
+  <button id="edge" aria-pressed="false">Contours</button>
+  <button id="flip" aria-pressed="false">Miroir</button>
+  <button id="turn">Tourner</button>
+  <button id="fit">Recentrer</button>
+  <button id="lens">Changer d'objectif</button>
+  <button id="torch" aria-pressed="false" hidden>Lampe</button>
+  <button id="quit">Mes images</button>
+ </div></div>
+</div>
+<div id="bar" hidden>
+ <div class="top">
+  <select id="fmt" aria-label="Taille sur la feuille"><option value="img">Taille libre</option><option value="a4">A4 entière</option><option value="0">Quart haut gauche</option><option value="1">Quart haut droit</option><option value="2">Quart bas gauche</option><option value="3">Quart bas droit</option></select>
+  <div class="op"><input id="op" type="range" min="5" max="100" value="70" aria-label="Opacité"><output id="opv" for="op">70 %</output></div>
+ </div>
+ <div class="row">
+  <button id="cal" aria-pressed="false">Caler</button>
+  <button id="lock" aria-pressed="false">Verrouiller</button>
+  <button id="hide" aria-pressed="false">Masquer</button>
+  <button id="set" aria-pressed="false">Réglages</button>
+ </div>
+</div>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i),stage=$('stage'),vid=$('vid'),pic=$('pic');
+const press=(i,v)=>$(i).setAttribute('aria-pressed',v);
+const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const o=Object.assign({fmt:'a4',op:70,fill:true,ink:true,edge:false,flip:false,turn:0,lens:'',sel:0},get('calque-options'));
+const keep=()=>put('calque-options',o);
+let img=null,items=[],q=null,locked=false,cal=false,stream=null,wake=null,active=false,table=false,run=0;
+
+/* --- images gardées sur le téléphone --- */
+let dbp=null;
+const db=()=>dbp??=new Promise((ok,no)=>{const r=indexedDB.open('calque',1);r.onupgradeneeded=()=>r.result.createObjectStore('images',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const act=async(mode,f)=>{const d=await db();return new Promise((ok,no)=>{const t=d.transaction('images',mode),r=f(t.objectStore('images'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})};
+const picture=url=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});
+function shrink(im,max){const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);return c}
+async function add(blobs){
+ let bad=0,lost=false;$('err').hidden=true;
+ for(const f of blobs){
+  const u=URL.createObjectURL(f);
+  try{const it={id:Date.now()+Math.random(),src:shrink(await picture(u),2000).toDataURL('image/jpeg',.88)};items.push(it);o.sel=it.id;try{await act('readwrite',s=>s.put(it))}catch{lost=true}}catch{bad++}
+  URL.revokeObjectURL(u);
+ }
+ keep();list();await choose();
+ if(bad)fail(bad>1?bad+" images n'ont pas pu être lues.":"Une image n'a pas pu être lue.");
+ else if(lost)fail("L'image est ouverte, mais le téléphone n'a pas pu l'enregistrer.");
+}
+function list(){
+ const add=$('lib').lastElementChild;$('lib').replaceChildren(add);
+ items.forEach((it,n)=>{
+  const d=document.createElement('div'),t=document.createElement('button'),i=new Image(),x=document.createElement('button');
+  i.src=it.src;i.alt='';t.className='t';t.setAttribute('aria-label','Choisir l’image '+(n+1));t.setAttribute('aria-pressed',it.id===o.sel);t.append(i);
+  t.onclick=()=>{o.sel=it.id;keep();list();choose()};
+  x.className='d';x.textContent='Supprimer';let sure=false;
+  x.onclick=async()=>{if(!sure){sure=true;x.textContent='Confirmer ?';setTimeout(()=>{sure=false;x.textContent='Supprimer'},3000);return}
+   try{await act('readwrite',s=>s.delete(it.id))}catch{}items=items.filter(a=>a!==it);if(o.sel===it.id)o.sel=items.at?.(-1)?.id||0;keep();list();choose()};
+  d.append(t,x);add.before(d);
+ });
+ $('cam').disabled=$('table').disabled=!items.length;
+ $('cam').textContent=items.length?'Ouvrir la caméra':'Ajoute d’abord une image';
+}
+async function choose(){const it=items.find(a=>a.id===o.sel)||items[items.length-1];img=it?shrink(await picture(it.src),2000):null;q=null;draw()}
+
+/* --- dessin du calque --- */
+function draw(){
+ if(!img)return;
+ let c=document.createElement('canvas'),W=img.width,H=img.height;
+ if(o.fmt!=='img')[W,H]=img.width>img.height?[1980,1400]:[1400,1980];
+ c.width=W;c.height=H;let x=c.getContext('2d',{willReadFrequently:true});
+ const pro=o.ink||o.edge;if(pro){x.fillStyle='#fff';x.fillRect(0,0,W,H)}
+ if(o.flip){x.translate(W,0);x.scale(-1,1)}
+ if(o.fmt==='img')x.drawImage(img,0,0);
+ else{
+  if(o.fmt!=='a4'){const n=+o.fmt,col=o.flip?1-n%2:n%2;x.scale(2,2);x.translate(-col*W/2,-(n>>1)*H/2)}
+  const k=Math[o.fill?'max':'min'](W/img.width,H/img.height);x.drawImage(img,(W-img.width*k)/2,(H-img.height*k)/2,img.width*k,img.height*k);
+ }
+ x.setTransform(1,0,0,1,0,0);if(pro)lines(x,W,H);
+ const odd=o.turn%2;pic.width=odd?H:W;pic.height=odd?W:H;
+ const y=pic.getContext('2d');y.translate(pic.width/2,pic.height/2);y.rotate(o.turn*Math.PI/2);y.drawImage(c,-W/2,-H/2);
+ if(!q&&active)fit();else place();
+}
+function lines(x,w,h){
+ const d=x.getImageData(0,0,w,h),a=d.data,n=w*h,g=new Float32Array(n);
+ for(let i=0;i<n;i++)g[i]=a[i*4]*.3+a[i*4+1]*.59+a[i*4+2]*.11;
+ if(o.ink)for(let i=0;i<n;i++){a[i*4]=a[i*4+1]=a[i*4+2]=0;a[i*4+3]=Math.max(0,Math.min(255,(205-g[i])*1.6))}
+ else{
+  const b=new Float32Array(n);
+  for(let j=1;j<h-1;j++)for(let p=j*w+1,e=p+w-2;p<e;p++)b[p]=(g[p-w-1]+g[p-w]+g[p-w+1]+g[p-1]+g[p]+g[p+1]+g[p+w-1]+g[p+w]+g[p+w+1])/9;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const p=j*w+i;let m=0;if(j>1&&i>1&&j<h-2&&i<w-2){const gx=b[p-w+1]+2*b[p+1]+b[p+w+1]-b[p-w-1]-2*b[p-1]-b[p+w-1],gy=b[p+w-1]+2*b[p+w]+b[p+w+1]-b[p-w-1]-2*b[p-w]-b[p-w+1];m=Math.max(0,Math.min(255,(Math.hypot(gx,gy)-22)*4))}a[p*4]=a[p*4+1]=a[p*4+2]=0;a[p*4+3]=m}
+ }
+ x.putImageData(d,0,0);
+}
+
+/* --- placement : quatre coins, avec perspective --- */
+function fit(){if(!img)return;const w=stage.clientWidth,h=stage.clientHeight,k=Math.min(w/pic.width,h/pic.height)*.84,a=pic.width*k/2,b=pic.height*k/2;q=[[-a,-b],[a,-b],[a,b],[-a,b]].map(p=>[w/2+p[0],h/2+p[1]]);place()}
+function place(){
+ if(!q)return;
+ const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=q,w=pic.width,h=pic.height,dx1=x1-x2,dx2=x3-x2,sx=x0-x1+x2-x3,dy1=y1-y2,dy2=y3-y2,sy=y0-y1+y2-y3,det=dx1*dy2-dx2*dy1||1e-9,g=(sx*dy2-dx2*sy)/det,k=(dx1*sy-sx*dy1)/det;
+ pic.style.transform=`matrix3d(${[(x1-x0+g*x1)/w,(y1-y0+g*y1)/w,0,g/w,(x3-x0+k*x3)/h,(y3-y0+k*y3)/h,0,k/h,0,0,1,0,x0,y0,0,1].join()})`;
+ if(cal)$('guide').innerHTML=`<polygon points="${q.join(' ')}"/>`+q.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="15"/><circle class="c" cx="${p[0]}" cy="${p[1]}" r="3"/>`).join('');
+}
+const convex=p=>p.every((a,i)=>{const b=p[(i+1)%4],c=p[(i+2)%4];return(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0])>40});
+const pts=new Map();let corner=-1;
+const mid=()=>{const [a,b]=[...pts.values()];return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(b.x-a.x,b.y-a.y)||1,t:Math.atan2(b.y-a.y,b.x-a.x)}:{x:a.x,y:a.y,d:0,t:0}};
+const at=e=>{const r=stage.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+stage.onpointerdown=e=>{
+ if(e.target.closest('#more'))return;
+ if(!$('more').hidden){more(false);return}
+ if(locked||!q||pts.size>1)return;
+ stage.setPointerCapture(e.pointerId);const p=at(e);pts.set(e.pointerId,p);
+ if(cal&&pts.size===1){let m=1e9;q.forEach((c,i)=>{const d=Math.hypot(c[0]-p.x,c[1]-p.y);if(d<m){m=d;corner=i}})}
+};
+stage.onpointermove=e=>{
+ if(!pts.has(e.pointerId))return;
+ const a=mid();pts.set(e.pointerId,at(e));const b=mid();let n;
+ if(b.d){const k=b.d/a.d,t=b.t-a.t,c=Math.cos(t)*k,s=Math.sin(t)*k;n=q.map(([x,y])=>[b.x+(x-a.x)*c-(y-a.y)*s,b.y+(x-a.x)*s+(y-a.y)*c]);const z=Math.hypot(n[1][0]-n[0][0],n[1][1]-n[0][1]);if(z<20||z>12000)return}
+ else if(cal){n=q.map(c=>[...c]);n[corner][0]+=(b.x-a.x)*.7;n[corner][1]+=(b.y-a.y)*.7;if(!convex(n))return}
+ else n=q.map(([x,y])=>[x+b.x-a.x,y+b.y-a.y]);
+ q=n;place();
+};
+stage.onpointerup=stage.onpointercancel=e=>pts.delete(e.pointerId);
+
+/* --- caméra --- */
+const fail=t=>{$('err').textContent=t;$('err').hidden=false;$('err').scrollIntoView({block:'center'})};
+const halt=()=>{stream?.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null};
+async function rear(){return(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&!/front|avant|facetime|frontale/i.test(d.label))}
+async function start(){
+ const me=++run,size={width:{ideal:1920},height:{ideal:1440}},ask=v=>navigator.mediaDevices.getUserMedia({audio:false,video:{...v,...size}});
+ halt();
+ let s=await ask({facingMode:{ideal:'environment'}});
+ try{
+  const l=await rear(),want=l.find(d=>d.label&&d.label===o.lens)||(!o.lens&&l.find(d=>/ultra/i.test(d.label)));
+  if(want&&want.deviceId!==s.getVideoTracks()[0].getSettings().deviceId){s.getTracks().forEach(t=>t.stop());try{s=await ask({deviceId:{exact:want.deviceId}})}catch{s=await ask({facingMode:{ideal:'environment'}})}}
+  $('lens').hidden=l.length<2;
+ }catch(e){if(s.getVideoTracks()[0].readyState==='ended')throw e}
+ if(me!==run||table){s.getTracks().forEach(t=>t.stop());return}
+ stream=s;vid.srcObject=s;vid.play().catch(()=>{});
+ press('torch',false);$('torch').hidden=!s.getVideoTracks()[0].getCapabilities?.().torch;
+}
+async function awake(){try{wake=await navigator.wakeLock.request('screen')}catch{}}
+function open(){active=true;$('home').hidden=true;stage.hidden=$('bar').hidden=false;stage.className=table?'table':'';vid.hidden=table;pic.hidden=!img;press('hide',false);setLock(false);setCal(false);more(false);awake();q=null;draw()}
+$('cam').onclick=async()=>{
+ $('err').hidden=true;$('cam').disabled=true;table=false;
+ try{await start();setOp(o.op);$('fmt').value=o.fmt;open();if(o.fmt!=='img')setCal(true)}
+ catch(e){halt();fail(e?.name==='NotFoundError'?'Aucune caméra trouvée sur cet appareil.':/claude/.test(location.host+document.referrer)||self!==top?"La caméra est bloquée ici. Dans l'application Claude, elle ne marche pas : utilise l'icône Calque de ton écran d'accueil, ou ouvre cette page dans Safari. Si tu viens d'accepter la caméra, appuie encore une fois.":"La caméra n'a pas pu s'ouvrir. Vérifie dans Réglages > Apps > Safari > Appareil photo que l'accès est autorisé, puis réessaie.")}
+ $('cam').disabled=!items.length;
+};
+$('table').onclick=()=>{run++;halt();table=true;$('torch').hidden=$('lens').hidden=true;const f=o.fmt;o.fmt='img';$('fmt').value='img';setOp(100);open();back=f};
+let back=null;
+$('quit').onclick=()=>{run++;active=false;halt();wake?.release?.();if(table&&o.fmt==='img'&&back)o.fmt=back;back=null;keep();stage.hidden=$('bar').hidden=true;$('home').hidden=false};
+$('lens').onclick=async()=>{
+ const l=await rear(),now=stream?.getVideoTracks()[0].label,i=l.findIndex(d=>d.label===now);
+ if(l.length<2)return;o.lens=l[(i+1)%l.length].label;keep();more(false);say('Objectif : '+o.lens);try{await start()}catch{say("Cet objectif ne s'ouvre pas, essaie le suivant.")}
+};
+$('torch').onclick=async()=>{const v=$('torch').getAttribute('aria-pressed')!=='true';try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:v}]});press('torch',v)}catch{}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!active)return;awake();if(table)return;const t=stream?.getVideoTracks()[0];if(!t||t.readyState==='ended'||t.muted)start().catch(()=>say('La caméra s’est arrêtée. Reviens à Mes images et rouvre-la.'));else vid.play().catch(()=>{})});
+
+/* --- commandes --- */
+let tm;function say(t,stay){clearTimeout(tm);$('tip').textContent=t;$('tip').hidden=!t;if(t&&!stay)tm=setTimeout(()=>$('tip').hidden=true,3500)}
+function more(v){$('more').hidden=!v;press('set',v)}
+function setCal(v){cal=v;press('cal',v);$('guide').toggleAttribute('hidden',!v);if(v){setLock(false);place();say(o.fmt==='img'?'Glisse près d’un coin pour le déplacer.':o.fmt==='a4'?'Glisse près d’un coin pour l’amener sur le coin de ta feuille. Fais les quatre, puis verrouille.':'Plie ta feuille en 4. Amène le cadre sur ce quart, plis et coin de feuille.',true)}else say('')}
+function setLock(v){locked=v;pts.clear();press('lock',v);$('lock').textContent=v?'Libérer':'Verrouiller';if(v&&cal)setCal(false);if(v)more(false)}
+function setOp(v){$('op').value=v;$('opv').textContent=v+' %';pic.style.opacity=v/100}
+$('op').oninput=()=>{setOp($('op').value);if(!table){o.op=+$('op').value;keep()}};
+$('fmt').onchange=()=>{const kind=f=>f==='img'?0:f==='a4'?1:2,same=kind($('fmt').value)===2&&kind(o.fmt)===2;o.fmt=$('fmt').value;keep();if(!same)q=null;draw();setCal(o.fmt!=='img')};
+$('cal').onclick=()=>setCal(!cal);$('lock').onclick=()=>setLock(!locked);
+$('hide').onclick=()=>{pic.hidden=!pic.hidden;press('hide',pic.hidden)};
+$('set').onclick=()=>more($('more').hidden);
+$('fit').onclick=()=>{setLock(false);fit();more(false)};
+const sync=()=>['fill','ink','edge','flip'].forEach(k=>press(k,o[k]));
+for(const k of['fill','ink','edge','flip'])$(k).onclick=()=>{o[k]=!o[k];if(k==='ink'&&o.ink)o.edge=false;if(k==='edge'&&o.edge)o.ink=false;keep();sync();draw();if(k==='fill')say(o.fmt==='img'?'Ce réglage sert en format A4.':o.fill?'L’image remplit la feuille, les bords peuvent être coupés.':'L’image est entière, avec des marges.')};
+$('turn').onclick=()=>{o.turn=(o.turn+1)%4;keep();setLock(false);q=null;draw()};
+$('file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)add(f)};
+
+/* --- démarrage --- */
+sync();setOp(o.op);$('fmt').value=o.fmt;list();
+(async()=>{
+ try{items=(await act('readonly',s=>s.getAll())).sort((a,b)=>a.id-b.id)}catch{$('note').textContent='Ici, tes images ne peuvent pas être gardées : il faudra les ajouter à chaque fois.'}
+ if(!items.length&&!get('calque-seed')&&self!==top)try{const r=await fetch('photo.jpg');if(r.ok){await add([await r.blob()]);put('calque-seed',1)}}catch{}
+ list();choose();navigator.storage?.persist?.().catch(()=>{});
+})();
+if(self===top&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script></body></html>
